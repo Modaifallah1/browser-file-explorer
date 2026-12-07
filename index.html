@@ -1,0 +1,1021 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Browser File Explorer</title>
+  <style>
+    :root {
+      --bg: #0f1117;
+      --surface: #161922;
+      --surface-2: #1e222e;
+      --border: #2a2f3d;
+      --text: #e6e8ef;
+      --muted: #8b92a5;
+      --accent: #5b8cff;
+      --accent-hover: #4778f5;
+      --success: #34d399;
+      --warn: #fbbf24;
+      --danger: #f87171;
+      --radius: 10px;
+      --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: var(--font);
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 600;
+      font-size: 16px;
+    }
+
+    .brand svg {
+      width: 22px;
+      height: 22px;
+      color: var(--accent);
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    button, .btn {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 13px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background 0.15s, border-color 0.15s;
+    }
+
+    button:hover:not(:disabled), .btn:hover {
+      background: #262b3a;
+      border-color: #3a4154;
+    }
+
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    button.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    button.primary:hover:not(:disabled) {
+      background: var(--accent-hover);
+      border-color: var(--accent-hover);
+    }
+
+    .toolbar {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .breadcrumb {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      color: var(--muted);
+      flex: 1;
+      min-width: 200px;
+      overflow-x: auto;
+      white-space: nowrap;
+    }
+
+    .breadcrumb button {
+      padding: 4px 8px;
+      font-size: 12px;
+    }
+
+    .search-box {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    input[type="text"], select {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 11px;
+      font-size: 13px;
+      outline: none;
+    }
+
+    input[type="text"]:focus, select:focus {
+      border-color: var(--accent);
+    }
+
+    main {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1fr 380px;
+      min-height: 0;
+    }
+
+    @media (max-width: 960px) {
+      main {
+        grid-template-columns: 1fr;
+      }
+      .inspector {
+        border-left: none !important;
+        border-top: 1px solid var(--border);
+      }
+    }
+
+    .file-pane {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    .bulk-bar {
+      padding: 8px 20px;
+      background: var(--surface-2);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+    }
+
+    .bulk-bar .count {
+      color: var(--muted);
+      margin-right: auto;
+    }
+
+    .table-wrap {
+      flex: 1;
+      overflow: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    th {
+      text-align: left;
+      padding: 10px 14px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      color: var(--muted);
+      font-weight: 500;
+      position: sticky;
+      top: 0;
+      z-index: 1;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    th:hover {
+      color: var(--text);
+    }
+
+    td {
+      padding: 9px 14px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+    }
+
+    tr:hover td {
+      background: rgba(255, 255, 255, 0.03);
+    }
+
+    tr.selected td {
+      background: rgba(91, 140, 255, 0.12);
+    }
+
+    .name-cell {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .name-cell .icon {
+      font-size: 15px;
+      width: 20px;
+      text-align: center;
+    }
+
+    .muted {
+      color: var(--muted);
+    }
+
+    .empty-state {
+      padding: 60px 20px;
+      text-align: center;
+      color: var(--muted);
+    }
+
+    .empty-state h2 {
+      color: var(--text);
+      font-size: 18px;
+      margin-bottom: 8px;
+    }
+
+    .inspector {
+      background: var(--surface);
+      border-left: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    .inspector-header {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      font-weight: 600;
+      font-size: 13px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .inspector-body {
+      padding: 16px;
+      overflow: auto;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .meta-grid {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 6px 12px;
+      font-size: 12px;
+    }
+
+    .meta-grid .label {
+      color: var(--muted);
+    }
+
+    .preview-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      font-family: var(--mono);
+      font-size: 12px;
+      line-height: 1.5;
+      max-height: 320px;
+      overflow: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .preview-img {
+      max-width: 100%;
+      max-height: 280px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      object-fit: contain;
+      background: var(--bg);
+    }
+
+    .process-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .process-group button {
+      font-size: 12px;
+      padding: 6px 10px;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      background: var(--surface-2);
+      border: 1px solid var(--accent);
+      color: var(--text);
+      padding: 10px 16px;
+      border-radius: 8px;
+      font-size: 13px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+      opacity: 0;
+      transform: translateY(10px);
+      transition: opacity 0.2s, transform 0.2s;
+      pointer-events: none;
+      z-index: 100;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    #fallbackInput {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/>
+      </svg>
+      <span>Browser File Explorer</span>
+    </div>
+    <div class="actions">
+      <button class="primary" id="pickFolderBtn">Select Root Folder</button>
+      <label class="btn" for="fallbackInput" title="Fallback folder picker">
+        Legacy Folder Picker
+      </label>
+      <input type="file" id="fallbackInput" webkitdirectory multiple />
+    </div>
+  </header>
+
+  <div class="toolbar">
+    <div class="breadcrumb" id="breadcrumb">
+      <span>No folder selected</span>
+    </div>
+    <div class="search-box">
+      <input type="text" id="searchInput" placeholder="Filter files..." />
+      <select id="typeFilter">
+        <option value="all">All types</option>
+        <option value="folder">Folders</option>
+        <option value="text">Text / Code</option>
+        <option value="image">Images</option>
+        <option value="other">Other</option>
+      </select>
+    </div>
+  </div>
+
+  <main>
+    <section class="file-pane">
+      <div class="bulk-bar">
+        <span class="count" id="selectionCount">0 selected</span>
+        <button class="primary" id="copyToFolderBtn" disabled>Copy to Folder…</button>
+        <button id="downloadSelectedBtn" disabled>Download Files</button>
+        <button id="copyNamesBtn" disabled>Copy Names</button>
+        <button id="copyPathsBtn" disabled>Copy Paths</button>
+        <button id="copyCsvBtn" disabled>Copy Summary (CSV)</button>
+        <button id="copyJsonBtn" disabled>Copy Summary (JSON)</button>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th style="width: 36px;"><input type="checkbox" id="selectAllBox" /></th>
+              <th data-sort="name">Name</th>
+              <th data-sort="type" style="width: 110px;">Type</th>
+              <th data-sort="size" style="width: 100px;">Size</th>
+              <th data-sort="modified" style="width: 160px;">Modified</th>
+            </tr>
+          </thead>
+          <tbody id="fileTableBody">
+            <tr>
+              <td colspan="5">
+                <div class="empty-state">
+                  <h2>Select a root folder to begin</h2>
+                  <p>Everything runs locally in your browser. Files are never uploaded anywhere.</p>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <aside class="inspector">
+      <div class="inspector-header">
+        <span>Inspector &amp; Simple Processing</span>
+        <span class="muted" id="inspectorSubtitle">No file selected</span>
+      </div>
+      <div class="inspector-body" id="inspectorBody">
+        <div class="muted" style="font-size: 13px;">
+          Click a file in the list to preview its contents, inspect metadata, copy to clipboard, or run simple text processing.
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const state = {
+      mode: null, // 'fsa' | 'fallback'
+      rootHandle: null,
+      pathStack: [], // [{ name, handle }]
+      entries: [], // { name, kind, size, modified, path, handle?, file? }
+      selectedPaths: new Set(),
+      activeEntry: null,
+      sortBy: 'name',
+      sortAsc: true,
+      search: '',
+      typeFilter: 'all',
+      fallbackFiles: []
+    };
+
+    const els = {
+      pickFolderBtn: document.getElementById('pickFolderBtn'),
+      fallbackInput: document.getElementById('fallbackInput'),
+      breadcrumb: document.getElementById('breadcrumb'),
+      searchInput: document.getElementById('searchInput'),
+      typeFilter: document.getElementById('typeFilter'),
+      selectAllBox: document.getElementById('selectAllBox'),
+      fileTableBody: document.getElementById('fileTableBody'),
+      selectionCount: document.getElementById('selectionCount'),
+      copyToFolderBtn: document.getElementById('copyToFolderBtn'),
+      downloadSelectedBtn: document.getElementById('downloadSelectedBtn'),
+      copyNamesBtn: document.getElementById('copyNamesBtn'),
+      copyPathsBtn: document.getElementById('copyPathsBtn'),
+      copyCsvBtn: document.getElementById('copyCsvBtn'),
+      copyJsonBtn: document.getElementById('copyJsonBtn'),
+      inspectorSubtitle: document.getElementById('inspectorSubtitle'),
+      inspectorBody: document.getElementById('inspectorBody'),
+      toast: document.getElementById('toast')
+    };
+
+    function showToast(msg) {
+      els.toast.textContent = msg;
+      els.toast.classList.add('show');
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => els.toast.classList.remove('show'), 2200);
+    }
+
+    async function copyText(text, label = 'Copied to clipboard') {
+      try {
+        await navigator.clipboard.writeText(text);
+        showToast(label);
+      } catch {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+        showToast(label);
+      }
+    }
+
+    function formatBytes(bytes) {
+      if (bytes == null) return '—';
+      if (bytes === 0) return '0 B';
+      const units = ['B', 'KB', 'MB', 'GB'];
+      const i = Math.floor(Math.log(bytes) / Math.log(1024));
+      return (bytes / Math.pow(1024, i)).toFixed(i === 0 ? 0 : 1) + ' ' + units[i];
+    }
+
+    function formatDate(ms) {
+      if (!ms) return '—';
+      return new Date(ms).toLocaleString();
+    }
+
+    function getFileCategory(name, kind) {
+      if (kind === 'directory') return 'folder';
+      const ext = name.split('.').pop().toLowerCase();
+      if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp', 'ico'].includes(ext)) return 'image';
+      if (['txt', 'md', 'json', 'csv', 'js', 'ts', 'jsx', 'tsx', 'html', 'css', 'py', 'sh', 'yml', 'yaml', 'xml', 'log', 'ini', 'conf', 'sql'].includes(ext)) return 'text';
+      return 'other';
+    }
+
+    function getIcon(entry) {
+      if (entry.kind === 'directory') return '📁';
+      const cat = getFileCategory(entry.name, entry.kind);
+      if (cat === 'image') return '🖼️';
+      if (cat === 'text') return '📄';
+      return '📦';
+    }
+
+    // Folder Picker (File System Access API)
+    els.pickFolderBtn.addEventListener('click', async () => {
+      if (!window.showDirectoryPicker) {
+        showToast('File System Access API not supported; using Legacy Picker.');
+        els.fallbackInput.click();
+        return;
+      }
+      try {
+        const handle = await window.showDirectoryPicker({ mode: 'read' });
+        state.mode = 'fsa';
+        state.rootHandle = handle;
+        state.pathStack = [{ name: handle.name, handle }];
+        await loadFsaDirectory(handle);
+      } catch (err) {
+        if (err.name === 'AbortError') return;
+        showToast('Browser blocked direct folder picker; opening Legacy Picker.');
+        els.fallbackInput.click();
+      }
+    });
+
+    // Fallback Picker (<input webkitdirectory>)
+    els.fallbackInput.addEventListener('change', (e) => {
+      const files = Array.from(e.target.files || []);
+      if (!files.length) return;
+      state.mode = 'fallback';
+      state.fallbackFiles = files;
+      const rootName = (files[0].webkitRelativePath || 'Root').split('/')[0];
+      state.pathStack = [{ name: rootName, prefix: rootName + '/' }];
+      loadFallbackDirectory(rootName + '/');
+    });
+
+    async function loadFsaDirectory(dirHandle) {
+      const entries = [];
+      const prefix = state.pathStack.map(p => p.name).join('/');
+      for await (const [name, handle] of dirHandle.entries()) {
+        if (handle.kind === 'directory') {
+          entries.push({
+            name,
+            kind: 'directory',
+            size: null,
+            modified: null,
+            path: `${prefix}/${name}`,
+            handle
+          });
+        } else {
+          const file = await handle.getFile();
+          entries.push({
+            name,
+            kind: 'file',
+            size: file.size,
+            modified: file.lastModified,
+            path: `${prefix}/${name}`,
+            handle,
+            file
+          });
+        }
+      }
+      state.entries = entries;
+      state.selectedPaths.clear();
+      state.activeEntry = null;
+      render();
+    }
+
+    function loadFallbackDirectory(prefix) {
+      const dirSet = new Set();
+      const entries = [];
+      for (const file of state.fallbackFiles) {
+        const rel = file.webkitRelativePath || file.name;
+        if (!rel.startsWith(prefix)) continue;
+        const rest = rel.slice(prefix.length);
+        const parts = rest.split('/');
+        if (parts.length === 1) {
+          entries.push({
+            name: parts[0],
+            kind: 'file',
+            size: file.size,
+            modified: file.lastModified,
+            path: rel,
+            file
+          });
+        } else {
+          const sub = parts[0];
+          if (!dirSet.has(sub)) {
+            dirSet.add(sub);
+            entries.push({
+              name: sub,
+              kind: 'directory',
+              size: null,
+              modified: null,
+              path: prefix + sub
+            });
+          }
+        }
+      }
+      state.entries = entries;
+      state.selectedPaths.clear();
+      state.activeEntry = null;
+      render();
+    }
+
+    function getFilteredEntries() {
+      const q = state.search.trim().toLowerCase();
+      return state.entries
+        .filter(e => {
+          if (q && !e.name.toLowerCase().includes(q)) return false;
+          if (state.typeFilter !== 'all') {
+            if (getFileCategory(e.name, e.kind) !== state.typeFilter) return false;
+          }
+          return true;
+        })
+        .sort((a, b) => {
+          if (a.kind !== b.kind) return a.kind === 'directory' ? -1 : 1;
+          let cmp = 0;
+          if (state.sortBy === 'name') cmp = a.name.localeCompare(b.name);
+          else if (state.sortBy === 'type') cmp = getFileCategory(a.name, a.kind).localeCompare(getFileCategory(b.name, b.kind));
+          else if (state.sortBy === 'size') cmp = (a.size || 0) - (b.size || 0);
+          else if (state.sortBy === 'modified') cmp = (a.modified || 0) - (b.modified || 0);
+          return state.sortAsc ? cmp : -cmp;
+        });
+    }
+
+    function renderBreadcrumb() {
+      if (!state.pathStack.length) {
+        els.breadcrumb.innerHTML = '<span>No folder selected</span>';
+        return;
+      }
+      els.breadcrumb.innerHTML = '';
+      state.pathStack.forEach((item, idx) => {
+        if (idx > 0) {
+          const sep = document.createElement('span');
+          sep.textContent = '/';
+          els.breadcrumb.appendChild(sep);
+        }
+        const btn = document.createElement('button');
+        btn.textContent = item.name;
+        btn.addEventListener('click', async () => {
+          state.pathStack = state.pathStack.slice(0, idx + 1);
+          if (state.mode === 'fsa') await loadFsaDirectory(item.handle);
+          else loadFallbackDirectory(item.prefix);
+        });
+        els.breadcrumb.appendChild(btn);
+      });
+    }
+
+    function renderTable() {
+      const list = getFilteredEntries();
+      if (!state.pathStack.length) return;
+      if (!list.length) {
+        els.fileTableBody.innerHTML = `
+          <tr><td colspan="5"><div class="empty-state">No matching files in this folder.</div></td></tr>
+        `;
+        return;
+      }
+
+      els.fileTableBody.innerHTML = '';
+      for (const entry of list) {
+        const tr = document.createElement('tr');
+        if (state.selectedPaths.has(entry.path)) tr.classList.add('selected');
+
+        const cbTd = document.createElement('td');
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.checked = state.selectedPaths.has(entry.path);
+        cb.addEventListener('change', () => {
+          if (cb.checked) state.selectedPaths.add(entry.path);
+          else state.selectedPaths.delete(entry.path);
+          updateBulkBar();
+          tr.classList.toggle('selected', cb.checked);
+        });
+        cbTd.appendChild(cb);
+
+        const nameTd = document.createElement('td');
+        const nameDiv = document.createElement('div');
+        nameDiv.className = 'name-cell';
+        nameDiv.innerHTML = `<span class="icon">${getIcon(entry)}</span><span></span>`;
+        nameDiv.querySelector('span:last-child').textContent = entry.name;
+        nameDiv.addEventListener('click', async () => {
+          if (entry.kind === 'directory') {
+            if (state.mode === 'fsa') {
+              state.pathStack.push({ name: entry.name, handle: entry.handle });
+              await loadFsaDirectory(entry.handle);
+            } else {
+              const prefix = entry.path + '/';
+              state.pathStack.push({ name: entry.name, prefix });
+              loadFallbackDirectory(prefix);
+            }
+          } else {
+            state.activeEntry = entry;
+            renderInspector();
+          }
+        });
+        nameTd.appendChild(nameDiv);
+
+        const typeTd = document.createElement('td');
+        typeTd.className = 'muted';
+        typeTd.textContent = getFileCategory(entry.name, entry.kind);
+
+        const sizeTd = document.createElement('td');
+        sizeTd.className = 'muted';
+        sizeTd.textContent = formatBytes(entry.size);
+
+        const modTd = document.createElement('td');
+        modTd.className = 'muted';
+        modTd.textContent = formatDate(entry.modified);
+
+        tr.append(cbTd, nameTd, typeTd, sizeTd, modTd);
+        els.fileTableBody.appendChild(tr);
+      }
+    }
+
+    function updateBulkBar() {
+      const count = state.selectedPaths.size;
+      els.selectionCount.textContent = `${count} selected`;
+      const disabled = count === 0;
+      els.copyToFolderBtn.disabled = disabled;
+      els.downloadSelectedBtn.disabled = disabled;
+      els.copyNamesBtn.disabled = disabled;
+      els.copyPathsBtn.disabled = disabled;
+      els.copyCsvBtn.disabled = disabled;
+      els.copyJsonBtn.disabled = disabled;
+    }
+
+    async function renderInspector() {
+      const entry = state.activeEntry;
+      if (!entry) {
+        els.inspectorSubtitle.textContent = 'No file selected';
+        els.inspectorBody.innerHTML = `<div class="muted" style="font-size:13px;">Click a file in the list to preview its contents, inspect metadata, copy to clipboard, or run simple text processing.</div>`;
+        return;
+      }
+
+      els.inspectorSubtitle.textContent = entry.name;
+      const cat = getFileCategory(entry.name, entry.kind);
+      els.inspectorBody.innerHTML = `
+        <div class="meta-grid">
+          <span class="label">Path</span><span>${entry.path}</span>
+          <span class="label">Type</span><span>${cat}</span>
+          <span class="label">Size</span><span>${formatBytes(entry.size)}</span>
+          <span class="label">Modified</span><span>${formatDate(entry.modified)}</span>
+        </div>
+        <div class="process-group" id="inspectorActions"></div>
+        <div id="previewArea"></div>
+      `;
+
+      const actions = document.getElementById('inspectorActions');
+      const previewArea = document.getElementById('previewArea');
+
+      const copyNameBtn = document.createElement('button');
+      copyNameBtn.textContent = 'Copy Name';
+      copyNameBtn.onclick = () => copyText(entry.name, 'Filename copied');
+      actions.appendChild(copyNameBtn);
+
+      const copyPathBtn = document.createElement('button');
+      copyPathBtn.textContent = 'Copy Path';
+      copyPathBtn.onclick = () => copyText(entry.path, 'Path copied');
+      actions.appendChild(copyPathBtn);
+
+      if (cat === 'image' && entry.file) {
+        const url = URL.createObjectURL(entry.file);
+        const img = document.createElement('img');
+        img.src = url;
+        img.className = 'preview-img';
+        previewArea.appendChild(img);
+
+        const copyImgBtn = document.createElement('button');
+        copyImgBtn.textContent = 'Copy Image';
+        copyImgBtn.onclick = async () => {
+          try {
+            await navigator.clipboard.write([new ClipboardItem({ [entry.file.type || 'image/png']: entry.file })]);
+            showToast('Image copied to clipboard');
+          } catch {
+            showToast('Browser does not support copying this image type');
+          }
+        };
+        actions.appendChild(copyImgBtn);
+      } else if (cat === 'text' && entry.file) {
+        const rawText = await entry.file.text();
+        let currentText = rawText;
+
+        const copyContentBtn = document.createElement('button');
+        copyContentBtn.textContent = 'Copy Content';
+        copyContentBtn.onclick = () => copyText(currentText, 'File content copied');
+        actions.appendChild(copyContentBtn);
+
+        const stats = document.createElement('div');
+        stats.className = 'muted';
+        stats.style.fontSize = '12px';
+        stats.style.marginBottom = '8px';
+        const lines = rawText.split(/\r?\n/).length;
+        const words = rawText.trim() ? rawText.trim().split(/\s+/).length : 0;
+        stats.textContent = `Lines: ${lines} • Words: ${words} • Chars: ${rawText.length}`;
+        previewArea.appendChild(stats);
+
+        const procBar = document.createElement('div');
+        procBar.className = 'process-group';
+        procBar.style.marginBottom = '8px';
+
+        const box = document.createElement('div');
+        box.className = 'preview-box';
+        box.textContent = currentText.slice(0, 20000);
+
+        const transforms = [
+          ['Pretty JSON', () => {
+            try { currentText = JSON.stringify(JSON.parse(currentText), null, 2); }
+            catch { showToast('Not valid JSON'); }
+          }],
+          ['Sort Lines', () => {
+            currentText = currentText.split(/\r?\n/).sort().join('\n');
+          }],
+          ['Dedupe Lines', () => {
+            currentText = [...new Set(currentText.split(/\r?\n/))].join('\n');
+          }],
+          ['UPPERCASE', () => { currentText = currentText.toUpperCase(); }],
+          ['Reset', () => { currentText = rawText; }]
+        ];
+
+        transforms.forEach(([label, fn]) => {
+          const b = document.createElement('button');
+          b.textContent = label;
+          b.onclick = () => {
+            fn();
+            box.textContent = currentText.slice(0, 20000);
+          };
+          procBar.appendChild(b);
+        });
+
+        previewArea.appendChild(procBar);
+        previewArea.appendChild(box);
+      }
+    }
+
+    function render() {
+      renderBreadcrumb();
+      renderTable();
+      updateBulkBar();
+      renderInspector();
+    }
+
+    // Search & Filter
+    els.searchInput.addEventListener('input', (e) => {
+      state.search = e.target.value;
+      renderTable();
+    });
+
+    els.typeFilter.addEventListener('change', (e) => {
+      state.typeFilter = e.target.value;
+      renderTable();
+    });
+
+    // Sorting
+    document.querySelectorAll('th[data-sort]').forEach(th => {
+      th.addEventListener('click', () => {
+        const key = th.dataset.sort;
+        if (state.sortBy === key) state.sortAsc = !state.sortAsc;
+        else { state.sortBy = key; state.sortAsc = true; }
+        renderTable();
+      });
+    });
+
+    // Select All
+    els.selectAllBox.addEventListener('change', () => {
+      const list = getFilteredEntries();
+      if (els.selectAllBox.checked) list.forEach(e => state.selectedPaths.add(e.path));
+      else list.forEach(e => state.selectedPaths.delete(e.path));
+      renderTable();
+      updateBulkBar();
+    });
+
+    // Bulk Copy Actions
+    function getSelectedEntries() {
+      return state.entries.filter(e => state.selectedPaths.has(e.path));
+    }
+
+    els.copyNamesBtn.addEventListener('click', () => {
+      const names = getSelectedEntries().map(e => e.name).join('\n');
+      copyText(names, 'Copied selected filenames');
+    });
+
+    els.copyPathsBtn.addEventListener('click', () => {
+      const paths = getSelectedEntries().map(e => e.path).join('\n');
+      copyText(paths, 'Copied selected paths');
+    });
+
+    els.copyCsvBtn.addEventListener('click', () => {
+      const rows = ['name,type,size,modified,path'];
+      getSelectedEntries().forEach(e => {
+        rows.push(`"${e.name.replace(/"/g, '""')}",${getFileCategory(e.name, e.kind)},${e.size ?? ''},"${formatDate(e.modified)}","${e.path.replace(/"/g, '""')}"`);
+      });
+      copyText(rows.join('\n'), 'Copied CSV summary');
+    });
+
+    els.copyJsonBtn.addEventListener('click', () => {
+      const data = getSelectedEntries().map(e => ({
+        name: e.name,
+        type: getFileCategory(e.name, e.kind),
+        size: e.size,
+        modified: e.modified,
+        path: e.path
+      }));
+      copyText(JSON.stringify(data, null, 2), 'Copied JSON summary');
+    });
+
+    // Recursive copy to a destination folder
+    async function copyFsaEntry(srcHandle, destDirHandle) {
+      if (srcHandle.kind === 'file') {
+        const file = await srcHandle.getFile();
+        const destFile = await destDirHandle.getFileHandle(srcHandle.name, { create: true });
+        const writable = await destFile.createWritable();
+        await writable.write(file);
+        await writable.close();
+      } else {
+        const subDir = await destDirHandle.getDirectoryHandle(srcHandle.name, { create: true });
+        for await (const [, child] of srcHandle.entries()) {
+          await copyFsaEntry(child, subDir);
+        }
+      }
+    }
+
+    async function copyFallbackToDir(entry, destDirHandle) {
+      if (entry.kind === 'file' && entry.file) {
+        const destFile = await destDirHandle.getFileHandle(entry.name, { create: true });
+        const writable = await destFile.createWritable();
+        await writable.write(entry.file);
+        await writable.close();
+      } else if (entry.kind === 'directory') {
+        const prefix = entry.path + '/';
+        const matching = state.fallbackFiles.filter(f => (f.webkitRelativePath || '').startsWith(prefix));
+        const subRoot = await destDirHandle.getDirectoryHandle(entry.name, { create: true });
+        for (const f of matching) {
+          const relParts = f.webkitRelativePath.slice(prefix.length).split('/');
+          let curDir = subRoot;
+          for (let i = 0; i < relParts.length - 1; i++) {
+            curDir = await curDir.getDirectoryHandle(relParts[i], { create: true });
+          }
+          const destFile = await curDir.getFileHandle(relParts[relParts.length - 1], { create: true });
+          const writable = await destFile.createWritable();
+          await writable.write(f);
+          await writable.close();
+        }
+      }
+    }
+
+    els.copyToFolderBtn.addEventListener('click', async () => {
+      if (!window.showDirectoryPicker) {
+        showToast('Your browser does not support writing to folders. Use Download Files instead.');
+        return;
+      }
+      try {
+        const destDir = await window.showDirectoryPicker({ mode: 'readwrite' });
+        const selected = getSelectedEntries();
+        showToast(`Copying ${selected.length} item(s)…`);
+        for (const entry of selected) {
+          if (state.mode === 'fsa' && entry.handle) {
+            await copyFsaEntry(entry.handle, destDir);
+          } else {
+            await copyFallbackToDir(entry, destDir);
+          }
+        }
+        showToast(`Copied ${selected.length} item(s) to "${destDir.name}"`);
+      } catch (err) {
+        if (err.name !== 'AbortError') {
+          showToast('Copy failed: ' + err.message);
+        }
+      }
+    });
+
+    els.downloadSelectedBtn.addEventListener('click', () => {
+      const selectedFiles = getSelectedEntries().filter(e => e.kind === 'file' && e.file);
+      if (!selectedFiles.length) {
+        showToast('Select at least one file to download (folders require Copy to Folder).');
+        return;
+      }
+      selectedFiles.forEach((entry, idx) => {
+        setTimeout(() => {
+          const url = URL.createObjectURL(entry.file);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = entry.name;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+        }, idx * 150);
+      });
+      showToast(`Downloading ${selectedFiles.length} file(s)…`);
+    });
+  </script>
+</body>
+</html>
